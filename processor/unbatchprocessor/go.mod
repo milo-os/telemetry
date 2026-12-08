@@ -2,7 +2,7 @@ module go.datum.net/o11y/processor/unbatchprocessor
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/stretchr/testify v1.12.1
