@@ -7,6 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -301,5 +305,51 @@ func TestLogsEmptyResultNamesUnsetLabels(t *testing.T) {
 	_, errOut, _ = run(t, api, "logs", `{response_code="200"}`)
 	if strings.Contains(errOut, "no values") {
 		t.Errorf("errOut = %q, want no label hint when every label is set", errOut)
+	}
+}
+
+func TestUserAgent(t *testing.T) {
+	platform := " (" + runtime.GOOS + "/" + runtime.GOARCH + ")"
+	for version, want := range map[string]string{
+		"0.8.2":              "datumctl-telemetry/0.8.2",
+		"0.8.2-rc.1+abc_def": "datumctl-telemetry/0.8.2-rc.1+abc_def",
+		"0.8.2 (dirty)/x":    "datumctl-telemetry/0.8.2dirtyx",
+		"":                   "datumctl-telemetry/dev",
+		" / ":                "datumctl-telemetry/dev",
+	} {
+		if got := UserAgent(version); got != want+platform {
+			t.Errorf("UserAgent(%q) = %q, want %q", version, got, want+platform)
+		}
+	}
+}
+
+func TestDatumctlClientSendsUserAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake credentials helper is a shell script")
+	}
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("User-Agent")
+		_, _ = w.Write([]byte(`{"status":"success","data":[]}`))
+	}))
+	defer srv.Close()
+
+	helper := filepath.Join(t.TempDir(), "datumctl")
+	if err := os.WriteFile(helper, []byte("#!/bin/sh\necho token\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DATUM_API_HOST", srv.URL)
+	t.Setenv("DATUM_CREDENTIALS_HELPER", helper)
+	t.Setenv("DATUM_SESSION", "")
+
+	api, err := DatumctlClient(UserAgent("0.8.2"))("p-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.LabelNames(context.Background(), now.Add(-time.Hour), now); err != nil {
+		t.Fatal(err)
+	}
+	if want := "datumctl-telemetry/0.8.2 (" + runtime.GOOS + "/" + runtime.GOARCH + ")"; got != want {
+		t.Errorf("User-Agent = %q, want %q", got, want)
 	}
 }

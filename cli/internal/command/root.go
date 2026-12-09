@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -51,6 +53,25 @@ func newRoot(e *env) *cobra.Command {
 	root.SetErr(e.streams.ErrOut)
 	root.AddCommand(logsCommand(e), labelsCommand(e))
 	return root
+}
+
+// UserAgent is what the plugin sends as its User-Agent:
+// "datumctl-telemetry/<version> (<os>/<arch>)". The Activity service counts a
+// request as the CLI's only when the first product token is "datumctl" or
+// "datumctl-<plugin>", so the binary's own name (milo-telemetry) must not lead.
+func UserAgent(version string) string {
+	version = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
+			r == '.', r == '_', r == '+', r == '-':
+			return r
+		}
+		return -1
+	}, version)
+	if version == "" {
+		version = "dev"
+	}
+	return fmt.Sprintf("datumctl-telemetry/%s (%s/%s)", version, runtime.GOOS, runtime.GOARCH)
 }
 
 // DatumctlClient builds a client from the context datumctl injects into the

@@ -34,7 +34,7 @@ func main() {
 	defer stop()
 
 	streams := command.Streams{Out: os.Stdout, ErrOut: os.Stderr}
-	root := command.NewRoot(streams, command.DatumctlClient("milo-telemetry/"+pluginVersion))
+	root := command.NewRoot(streams, command.DatumctlClient(command.UserAgent(pluginVersion)))
 	root.Version = pluginVersion
 	if err := root.ExecuteContext(ctx); err != nil {
 		command.Render(os.Stderr, err)
